@@ -17,11 +17,15 @@ const moreQuery = (id, after) => `query ContributeMoreReviewers { node(id:${JSON
 
 async function completeOne(ask, pull) {
   const list = pull.latestReviews
+  const cursors = new Set([list.pageInfo.endCursor])
   for (let page = 0; page < MAX_MORE_PAGES && list.pageInfo.hasNextPage === true; page++) {
     const next = (await ask(moreQuery(pull.id, list.pageInfo.endCursor)))?.node?.latestReviews
-    if (!Array.isArray(next?.nodes) || !next.pageInfo?.endCursor) return
+    const { endCursor, hasNextPage } = next?.pageInfo || {}
+    if (!Array.isArray(next?.nodes) || typeof hasNextPage !== 'boolean'
+      || typeof endCursor !== 'string' || !endCursor || cursors.has(endCursor)) return
+    cursors.add(endCursor)
     list.nodes.push(...next.nodes)
-    list.pageInfo = { hasNextPage: next.pageInfo.hasNextPage === true, endCursor: next.pageInfo.endCursor }
+    list.pageInfo = { hasNextPage, endCursor }
   }
 }
 

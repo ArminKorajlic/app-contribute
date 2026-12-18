@@ -126,3 +126,27 @@ test('a change request with words in it is still feedback to answer after a push
   const bare = decideFor({ ...asked, latestReviews: { nodes: [words('CHANGES_REQUESTED', '')] } })
   assert.equal(bare.state, 'author.waiting_rereview', 'a change request with nothing written is not feedback to answer')
 })
+
+for (const [problem, pageInfo] of [
+  ['a missing continuation flag', { endCursor: 'c2' }],
+  ['a repeated cursor on the last page', { endCursor: 'c1', hasNextPage: false }],
+  ['a cursor cycle', { endCursor: 'c1', hasNextPage: true }],
+]) {
+  test('reviewers stay incomplete after ' + problem, async t => {
+    let calls = 0
+    t.mock.method(globalThis, 'fetch', async (_, options) => {
+      if (!JSON.parse(options.body).query.includes('ContributeMoreReviewers')) {
+        return answer({ p0: { pullRequest: pull({
+          latestReviews: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: commenters(0, 1) },
+        }) } })
+      }
+      calls++
+      return answer({ node: { latestReviews: { pageInfo, nodes: commenters(1, 2) } } })
+    })
+    const pr = (await fetchLiveStates('t', 'query { p0 }')).p0.pullRequest
+    assert.equal(calls, 1)
+    assert.equal(pr.latestReviews.pageInfo.hasNextPage, true)
+    assert.equal(pr.latestReviews.nodes.length, 1)
+    assert.equal(ask(decideFor(pr), 'ask_rereview').enabled, false)
+  })
+}
