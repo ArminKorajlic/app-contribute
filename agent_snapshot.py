@@ -51,7 +51,8 @@ class Item:
 
 
 def find_ledger(db_path: Path = DB_PATH) -> Path:
-  with sqlite3.connect(db_path) as con:
+  # Read-only, so a wrong path is an error rather than a new empty database.
+  with sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True) as con:
     row = con.execute(
       "SELECT id FROM apps WHERE slug = 'contribute' AND deleted_at IS NULL "
       "ORDER BY id LIMIT 1"

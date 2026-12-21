@@ -1,5 +1,8 @@
+from contextlib import closing
 import json
+import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -129,6 +132,38 @@ class AgentSnapshotTests(unittest.TestCase):
       item = snapshot.local_item(record, 1)
     self.assertEqual(item.actual_head, "")
     run.assert_not_called()
+
+
+def _apps_db(path):
+  with closing(sqlite3.connect(path)) as con:
+    con.execute("CREATE TABLE apps (id INTEGER, slug TEXT, deleted_at TEXT)")
+    con.executemany("INSERT INTO apps VALUES (?, ?, ?)", [
+      (3, "contribute-2", None), (7, "contribute", None),
+    ])
+    con.commit()
+
+
+class FindLedgerTests(unittest.TestCase):
+  def test_a_missing_database_is_an_error_and_is_not_created(self):
+    with tempfile.TemporaryDirectory() as raw:
+      missing = Path(raw) / "ultimate.db"
+      with self.assertRaises(sqlite3.Error):
+        snapshot.find_ledger(missing)
+      self.assertEqual(list(Path(raw).iterdir()), [])
+
+  def test_reads_the_installed_app_from_any_database_path(self):
+    with tempfile.TemporaryDirectory() as raw:
+      for name in ("ultimate.db", "odd?mode=rwc#x %41.db"):
+        _apps_db(Path(raw) / name)
+        self.assertEqual(snapshot.find_ledger(Path(raw) / name),
+                         Path("/data/apps/7/contributions"))
+      cwd = os.getcwd()
+      os.chdir(raw)
+      try:
+        self.assertEqual(snapshot.find_ledger(Path("ultimate.db")),
+                         Path("/data/apps/7/contributions"))
+      finally:
+        os.chdir(cwd)
 
 
 class RetiredWorkJsonTests(unittest.TestCase):
