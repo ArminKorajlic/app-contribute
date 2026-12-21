@@ -103,8 +103,12 @@ reconciliation.
    this chat promises to continue after CI, review, queue, or merge, declare a
    durable read-only wait using the `waiting` skill; prose alone is not a
    watcher. For CI, wait with `/data/platform/scripts/pr-checks.sh <repo> <pr>
-   <sha>` so a commit that never became the PR head fails at once. Refresh the
-   real current head and outcome whenever the chat resumes.
+   <sha>` so a commit that never became the PR head fails at once. For a
+   queued merge, the wait command is `/data/platform/scripts/pr-merged.sh
+   --queued <repo> <pr> [sha]`: it checks once and exits 0 merged, 1 not yet,
+   or 2 stopped with its reason on stderr (closed unmerged, left the queue,
+   head is not that sha, or unreadable). Refresh the real current head and
+   outcome whenever the chat resumes.
 5. Once every in-scope public item is merged, closed, superseded, or honestly
    blocked, reconcile each local project through the reviewed update path named
    by its adapter. Preserve private/local-only work and genuine local overlays,
