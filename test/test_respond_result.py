@@ -451,6 +451,7 @@ class SaveTests(RespondWorld):
     for number in range(61):
       self.git(self.work, "commit", "-q", "--allow-empty", "-m", f"commit {number}")
     self.assertRefused(self.save(self.replies_only()), 2, "61 new commits; the limit is 60")
+    self.assertRefused(self.save(self.replies_only()), 2, "stage it as an Update PR")
     self.git(self.work, "reset", "-q", "--hard", self.base)
     self.commit("Many files", {f"many/{n}.txt": "x\n" for n in range(301)})
     self.assertRefused(self.save(self.replies_only()), 2, "301 files changed; the limit is 300")

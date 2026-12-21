@@ -58,7 +58,9 @@ so Send hosts them on a `mobius-screenshots` branch of the owner's own
 repository (their fork, or the target when they own it), links them, and
 refuses an image that changed after approval. Send the field only when
 `mapi /api/github/status` reports `"screenshot_upload": true`; an older
-Möbius ignores it and would publish the references unresolved.
+Möbius ignores it and would publish the references unresolved. A delegated
+helper is refused on that route, so the top-level chat runs the check and
+states the result in the helper's brief.
 
 GitHub shows a private repository's images only to people who can read it,
 and everyone who can see a PR can read its base repository, so private hosting

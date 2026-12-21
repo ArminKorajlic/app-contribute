@@ -597,7 +597,11 @@ def list_commits(repo: Path, pr_head: str) -> list[dict[str, str]]:
       title = title[:MAX_COMMIT_TITLE - 1].rstrip() + "…"  # a label, cut for display: the SHA names the commit
     commits.append({"sha": sha, "title": title})
   if len(commits) > MAX_COMMITS:
-    raise BadInput(f"There are {len(commits)} new commits; the limit is {MAX_COMMITS}. Split the work.")
+    raise BadInput(
+      f"There are {len(commits)} new commits; the limit is {MAX_COMMITS}. Split the work. "
+      "A merge of upstream into a tracked PR cannot be split: stage it as an Update PR "
+      "(contributing/branch.md, 'Updating an existing open PR')."
+    )
   return commits
 
 

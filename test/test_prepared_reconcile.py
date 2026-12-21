@@ -15,6 +15,7 @@ from prepared_reconcile import (
     is_prepared_pr,
     partial_identifier_presence,
     LocalMain,
+    patch_id,
     reconcile_record,
     recheck_due,
     run,
@@ -607,6 +608,85 @@ const distinctiveLandingEvidence = "partial"
             pending_diff = review_diff.replace("reviewed feature", "pending feature")
             self.assertFalse(local.reverse_patch_present(
                 "owner/repo", "main", main, pending_diff,
+            ))
+
+    class NoBranchGitHub:
+        def branch_pull(self, repo, base, branch):
+            return None
+
+        def head_is_on_main(self, repo, head, main):
+            return False
+
+        def pull_for_commit(self, repo, sha, base):
+            return None
+
+    class PatchIdLocalMain:
+        def __init__(self, change_still_present):
+            self.change_still_present = change_still_present
+
+        def patch_commit(self, repo, base, main, patch):
+            return "abc"
+
+        def reverse_patch_present(self, repo, base, main, diff):
+            return self.change_still_present
+
+    def landing_for_patch_id_match(self, change_still_present):
+        return exact_landing(
+            self.NoBranchGitHub(), self.PatchIdLocalMain(change_still_present),
+            "owner/repo", "main", "c" * 40, {"plan": {"action": "pr"}}, DIFF,
+        )
+
+    def test_an_identical_earlier_commit_no_longer_in_main_is_not_a_landing(self):
+        self.assertIsNone(self.landing_for_patch_id_match(False))
+
+    def test_an_identical_earlier_commit_still_in_main_is_a_landing(self):
+        landing = self.landing_for_patch_id_match(True)
+        self.assertEqual(landing.matched_by, "reviewed_diff")
+        self.assertEqual(landing.commit_sha, "abc")
+
+    def test_a_reverted_change_is_not_reported_as_landed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", str(repo), *args],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout.strip()
+
+            git("init", "-q")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.com")
+            (repo / "feature.txt").write_text("base\n")
+            git("add", "feature.txt")
+            git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD")
+            (repo / "feature.txt").write_text("base\nreviewed feature\n")
+            git("commit", "-qam", "reviewed")
+            reviewed = git("rev-parse", "HEAD")
+            review_diff = git(
+                "diff", "--binary", "--full-index",
+                "--src-prefix=a/", "--dst-prefix=b/", f"{base}..{reviewed}",
+            ) + "\n"
+            local = LocalMain({"owner/repo": [str(repo)]})
+
+            landing = exact_landing(
+                self.NoBranchGitHub(), local, "owner/repo", "main",
+                reviewed, {"plan": {"action": "pr"}}, review_diff,
+            )
+            self.assertEqual(landing.matched_by, "reviewed_diff")
+
+            git("revert", "--no-edit", "HEAD")
+            main = git("rev-parse", "HEAD")
+            self.assertEqual(
+                local.patch_commit("owner/repo", "main", main, patch_id(review_diff)),
+                reviewed,
+            )
+            self.assertIsNone(exact_landing(
+                self.NoBranchGitHub(), local, "owner/repo", "main",
+                main, {"plan": {"action": "pr"}}, review_diff,
             ))
 
     def test_record_write_uses_the_version_read_for_compare_and_swap(self):

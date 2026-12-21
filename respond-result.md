@@ -157,6 +157,9 @@ keeps its digest). `receipts.screenshots` appears only for a result that has scr
   characters is cut to 300 (ending in `…`) when saved; the SHA is what names the commit. Every
   count is in characters (Unicode code points), on both sides: an emoji is one character, in
   Python and in the app's JavaScript. Text must be valid Unicode (no lone surrogates).
+  The 60-commit cap counts every commit a merge brings in. To clear a conflict with upstream on a tracked PR,
+  do not save a Respond result: restore the checkout if needed, merge upstream, and stage the merge as an Update PR
+  (`contributing/branch.md`, "Updating an existing open PR").
 * `digest` is the SHA-256 (lower-case hex) of the UTF-8 bytes of this object written with
   `json.dumps(..., sort_keys=True, separators=(",", ":"), ensure_ascii=False)`:
   `{"v": 1, "pr_head": pr.head_sha, "tip": tip_sha, "points": [{reviewer, title, ending, commit, answer}…],

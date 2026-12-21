@@ -118,6 +118,13 @@ PR update use the route below. If the owner already explicitly gave exact
 approval in chat, do not record a redundant request: use the same guarded
 publication path.
 
+A delegated helper cannot Send or Update PR, and cannot read
+`GET /api/github/status`: those routes answer 403 by design, because they act
+for, or disclose, the owner's GitHub connection. A helper may prepare, stage
+and review up to `all_clear`. The top-level chat calls the guarded route, and
+puts the connected `login` and the `screenshot_upload` result in the helper's
+brief.
+
 ## Updating an existing PR after approval
 
 A prepared `pr_update` record (built as in *Updating an existing open PR* in
@@ -165,9 +172,11 @@ are in [legacy-bot.md](legacy-bot.md).
 For screenshot evidence on a tracked PR, prefer the reviewed Respond workflow:
 `respond_result.py save` accepts `replies` and `screenshots` without a description
 change. Read the app's `respond-result.md` for its exact input. Save against the
-PR's current head with no new commits for a comment-only response. Use its
-recorded source chat (or the app's Respond chat), never another conversation's
-identity. The owner reviews the images and exact reply in Contribute, then
+PR's current head with no new commits for a comment-only response. If the commits
+go out another way (`update-existing`), save the result after that push: one
+saved before it reads "Out of date" once the PR head moves, and offers no Post.
+Use its recorded source chat (or the app's Respond chat), never another
+conversation's identity. The owner reviews the images and exact reply in Contribute, then
 **Post** confirms that result and wakes the same chat. Saving is private;
 never call `post` before its exact approval. This does not require a second
 contribution record or permission to rewrite the PR description.
