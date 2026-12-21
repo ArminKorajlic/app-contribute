@@ -151,6 +151,9 @@ test('global app handoffs stay durable while source-linked work returns to its c
   assert.doesNotMatch(sourceMapSource, /<AgentHandoffButton/)
   assert.match(sourceMapSource, /renderActivity\?\.\(project, navigation\)/)
   assert.match(feedSource, /function SourceChatChoices/)
+  // openAgentConversation answers true or false, not an outcome object.
+  assert.match(feedSource, /if \(!openAgentConversation\(chatId\)\) setNote\('Open Contribute inside Möbius to open this chat\.'\)/)
+  assert.doesNotMatch(feedSource, /openAgentConversation\([^)]*\)\s*\n\s*if \(!outcome\?\.ok\)/)
   assert.match(controlsSource, /Make PRs from local changes/)
   assert.match(controlsSource, /Open current conversation/)
   assert.match(appSource, /const onFeedback = useCallback/)

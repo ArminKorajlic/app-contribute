@@ -609,8 +609,7 @@ function SourceChatChoices({ records, onFeedback }) {
   return (
     <div className="co-run-source-choices">
       {reviewChats.map((chatId, index) => <button key={`review:${chatId}`} type="button" className="co-btn" onClick={() => {
-        const outcome = openAgentConversation(chatId)
-        if (!outcome?.ok) setNote('Open Contribute inside Möbius to open this chat.')
+        if (!openAgentConversation(chatId)) setNote('Open Contribute inside Möbius to open this chat.')
       }}>{reviewChats.length === 1 ? NAMES.openChat : `${NAMES.openChat} ${index + 1}`}</button>)}
       {sources.map((source, index) => (
         <button key={source.chatId} type="button" className="co-btn" onClick={() => open(source)}>
