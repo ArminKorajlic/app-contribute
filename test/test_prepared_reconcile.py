@@ -715,6 +715,35 @@ const distinctiveLandingEvidence = "partial"
             later="Workers: 4\nTimeout: 10\n",
         ))
 
+    def test_an_identical_line_in_the_next_branch_does_not_hide_a_landing(self):
+        self.assertLanded(self.squash_landing_after(
+            "if cached:\n    return stale\nif pinned:\n    return fresh\n",
+            "if cached:\n    return fresh\nif pinned:\n    return fresh\n",
+            later="if cached:\n    return fresh\nif locked:\n    return other\n",
+        ))
+
+    def test_a_restored_duplicate_entry_is_not_hidden_by_the_copy_left_behind(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "slow\nfast\nslow\n",
+            "slow\nfast\n",
+            later="slow  # first choice\nfast\nslow\n",
+        ))
+
+    def test_a_removed_duplicate_line_is_not_proved_by_the_twin_that_stayed(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "# Modes\nfast\n",
+            "# Modes\nfast\nfast\n",
+            later="# All modes\nfast\n",
+        ))
+
+    def test_a_deleted_file_recreated_with_other_contents_is_not_a_landing(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "feature: enabled\n", None, later="feature: disabled\n",
+        ))
+
+    def test_a_squash_landed_file_deletion_is_a_landing_while_the_file_stays_gone(self):
+        self.assertLanded(self.squash_landing_after("feature: enabled\n", None))
+
     def test_a_restored_file_deletion_is_not_a_landing(self):
         self.assertNotLanded(self.squash_landing_after(
             "Timeout: 10\n", None, later="Timeout: 10\n",
