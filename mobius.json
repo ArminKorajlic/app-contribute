@@ -97,7 +97,6 @@
     "github-connection.js",
     "storage.js",
     "prepared_reconcile.py",
-    "landed_change.py",
     "ledger_scan.py",
     "lifecycle_tables.py",
     "lifecycle_engine.py",
