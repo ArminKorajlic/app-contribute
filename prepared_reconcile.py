@@ -26,6 +26,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from landed_change import change_intact
 from ledger_scan import LedgerScan
 
 
@@ -515,6 +516,23 @@ class LocalMain:
             self.patch_maps[key] = mapping
         return self.patch_maps[key].get(reviewed_patch_id, "")
 
+    def commit_change_intact(
+        self,
+        repo: str,
+        base: str,
+        main_sha: str,
+        commit_sha: str,
+    ) -> bool:
+        path = self.ensure(repo, base, main_sha)
+        if not path:
+            return False
+
+        def git(args: list[str]) -> str | None:
+            result = self._git(path, args, timeout=30)
+            return result.stdout if result and result.returncode == 0 else None
+
+        return change_intact(git, commit_sha, main_sha)
+
     def reverse_patch_present(
         self,
         repo: str,
@@ -746,7 +764,7 @@ def exact_landing(
 
     landed_commit = local.patch_commit(repo, base, main_sha, reviewed_patch_id)
     # History alone cannot tell a landed change from one a later commit reverted.
-    if landed_commit and local.reverse_patch_present(repo, base, main_sha, review_diff):
+    if landed_commit and local.commit_change_intact(repo, base, main_sha, landed_commit):
         pull = github.pull_for_commit(repo, landed_commit, base)
         return Landing("merged", "reviewed_diff", pull=pull, commit_sha=landed_commit)
 

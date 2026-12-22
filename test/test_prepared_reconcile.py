@@ -15,7 +15,6 @@ from prepared_reconcile import (
     is_prepared_pr,
     partial_identifier_presence,
     LocalMain,
-    patch_id,
     reconcile_record,
     recheck_due,
     run,
@@ -620,31 +619,8 @@ const distinctiveLandingEvidence = "partial"
         def pull_for_commit(self, repo, sha, base):
             return None
 
-    class PatchIdLocalMain:
-        def __init__(self, change_still_present):
-            self.change_still_present = change_still_present
-
-        def patch_commit(self, repo, base, main, patch):
-            return "abc"
-
-        def reverse_patch_present(self, repo, base, main, diff):
-            return self.change_still_present
-
-    def landing_for_patch_id_match(self, change_still_present):
-        return exact_landing(
-            self.NoBranchGitHub(), self.PatchIdLocalMain(change_still_present),
-            "owner/repo", "main", "c" * 40, {"plan": {"action": "pr"}}, DIFF,
-        )
-
-    def test_an_identical_earlier_commit_no_longer_in_main_is_not_a_landing(self):
-        self.assertIsNone(self.landing_for_patch_id_match(False))
-
-    def test_an_identical_earlier_commit_still_in_main_is_a_landing(self):
-        landing = self.landing_for_patch_id_match(True)
-        self.assertEqual(landing.matched_by, "reviewed_diff")
-        self.assertEqual(landing.commit_sha, "abc")
-
-    def test_a_reverted_change_is_not_reported_as_landed(self):
+    def squash_landing_after(self, before, reviewed, later=None, name="settings.txt"):
+        """Squash-land `before` -> `reviewed`, commit `later`, then reconcile."""
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
 
@@ -656,38 +632,98 @@ const distinctiveLandingEvidence = "partial"
                     check=True,
                 ).stdout.strip()
 
+            def commit(content, message):
+                if content is None:
+                    git("rm", "-q", name)
+                else:
+                    (repo / name).write_bytes(content.encode("latin-1"))
+                    git("add", name)
+                git("commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+
             git("init", "-q")
             git("config", "user.name", "Test")
             git("config", "user.email", "test@example.com")
-            (repo / "feature.txt").write_text("base\n")
-            git("add", "feature.txt")
-            git("commit", "-qm", "base")
-            base = git("rev-parse", "HEAD")
-            (repo / "feature.txt").write_text("base\nreviewed feature\n")
-            git("commit", "-qam", "reviewed")
-            reviewed = git("rev-parse", "HEAD")
+            base = commit(before, "base")
+            head = commit(reviewed, "reviewed")
             review_diff = git(
                 "diff", "--binary", "--full-index",
-                "--src-prefix=a/", "--dst-prefix=b/", f"{base}..{reviewed}",
+                "--src-prefix=a/", "--dst-prefix=b/", f"{base}..{head}",
             ) + "\n"
-            local = LocalMain({"owner/repo": [str(repo)]})
+            git("reset", "-q", "--hard", base)
+            landed = main = commit(reviewed, "squash-landed")
+            if later is not None:
+                main = commit(later, "later")
 
             landing = exact_landing(
-                self.NoBranchGitHub(), local, "owner/repo", "main",
-                reviewed, {"plan": {"action": "pr"}}, review_diff,
+                self.NoBranchGitHub(), LocalMain({"owner/repo": [str(repo)]}),
+                "owner/repo", "main", main,
+                {"plan": {"action": "pr", "head_sha": head}}, review_diff,
             )
-            self.assertEqual(landing.matched_by, "reviewed_diff")
+            return landing, landed
 
-            git("revert", "--no-edit", "HEAD")
-            main = git("rev-parse", "HEAD")
-            self.assertEqual(
-                local.patch_commit("owner/repo", "main", main, patch_id(review_diff)),
-                reviewed,
-            )
-            self.assertIsNone(exact_landing(
-                self.NoBranchGitHub(), local, "owner/repo", "main",
-                main, {"plan": {"action": "pr"}}, review_diff,
-            ))
+    def assertLanded(self, result):
+        landing, landed = result
+        self.assertIsNotNone(landing)
+        self.assertEqual(
+            (landing.matched_by, landing.commit_sha), ("reviewed_diff", landed),
+        )
+
+    def assertNotLanded(self, result):
+        self.assertIsNone(result[0])
+
+    def test_a_squash_landed_change_survives_an_edit_to_the_line_above_it(self):
+        self.assertLanded(self.squash_landing_after(
+            "# Limits\nTimeout: 10\nRetries: 3\n",
+            "# Limits\nTimeout: 20\nRetries: 3\n",
+            later="# Request limits\nTimeout: 20\nRetries: 3\n",
+        ))
+
+    def test_a_squash_landed_removal_survives_an_edit_next_to_it(self):
+        self.assertLanded(self.squash_landing_after(
+            "# Limits\nDebug: on\nRetries: 3\n",
+            "# Limits\nRetries: 3\n",
+            later="# Request limits\nRetries: 3\n",
+        ))
+
+    def test_a_reverted_change_is_not_reported_as_landed(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "# Limits\nTimeout: 10\n",
+            "# Limits\nTimeout: 20\n",
+            later="# Limits\nTimeout: 10\n",
+        ))
+
+    def test_a_revert_that_also_edits_the_line_above_is_not_a_landing(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "# Limits\nTimeout: 10\n",
+            "# Limits\nTimeout: 20\n",
+            later="# Request limits\nTimeout: 10\n",
+        ))
+
+    def test_a_restored_removal_is_not_a_landing(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "# Limits\nDebug: on\nRetries: 3\n",
+            "# Limits\nRetries: 3\n",
+            later="# Request limits\nDebug: on\nRetries: 3\n",
+        ))
+
+    def test_a_reverted_line_swap_is_not_a_landing(self):
+        # git aligns a diff and its reverse differently here.
+        self.assertNotLanded(self.squash_landing_after(
+            "Workers: 4\nTimeout: 10\n",
+            "Timeout: 10\nWorkers: 4\n",
+            later="Workers: 4\nTimeout: 10\n",
+        ))
+
+    def test_a_restored_file_deletion_is_not_a_landing(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "Timeout: 10\n", None, later="Timeout: 10\n",
+        ))
+
+    def test_a_reverted_binary_change_is_not_a_landing(self):
+        self.assertNotLanded(self.squash_landing_after(
+            "\0old", "\0new", later="\0old",
+        ))
 
     def test_record_write_uses_the_version_read_for_compare_and_swap(self):
         class RecordingStorage(Storage):
